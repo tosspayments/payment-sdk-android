@@ -32,7 +32,7 @@ internal class TossPaymentActivity : AppCompatActivity() {
                 putExtra(TossPayments.EXTRA_METHOD, method.displayName)
                 putExtra(TossPayments.EXTRA_PAYMENT_INFO, tossPaymentInfo.getPayload().toString())
                 putExtra(Constants.EXTRA_KEY_DOMAIN, domain)
-            }
+            }.let(LaunchTickets::attach)
         }
 
         internal fun getIntent(
@@ -45,6 +45,7 @@ internal class TossPaymentActivity : AppCompatActivity() {
                 .putExtra(TossPayments.EXTRA_PAYMENT_DOM, dom)
                 .putExtra(TossPayments.EXTRA_ORDER_ID, orderId)
                 .putExtra(Constants.EXTRA_KEY_DOMAIN, domain)
+                .let(LaunchTickets::attach)
         }
     }
 
@@ -61,6 +62,7 @@ internal class TossPaymentActivity : AppCompatActivity() {
                 finish()
             }
 
+            @Deprecated("This function is never called.")
             override fun onSuccess(html: String) {
                 setResult(RESULT_OK, Intent().putExtra(Constants.EXTRA_KEY_DATA, html))
                 finish()
@@ -78,6 +80,12 @@ internal class TossPaymentActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (!LaunchTickets.admits(intent, restored = savedInstanceState != null)) {
+            finish()
+            return
+        }
+
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_tosspayment)
 
@@ -97,7 +105,10 @@ internal class TossPaymentActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
-        handleIntent(intent)
+
+        if (LaunchTickets.admits(intent, restored = false)) {
+            handleIntent(intent)
+        }
     }
 
     private fun initViews() {
@@ -110,11 +121,11 @@ internal class TossPaymentActivity : AppCompatActivity() {
         var orderId = intent?.getStringExtra(TossPayments.EXTRA_ORDER_ID).orEmpty()
         val clientKey = intent?.getStringExtra(TossPayments.EXTRA_CLIENT_KEY)
         val methodName = intent?.getStringExtra(TossPayments.EXTRA_METHOD)
-        val paymentPayload = intent?.getStringExtra(TossPayments.EXTRA_PAYMENT_INFO)?.also {
+        val paymentPayload = intent?.getStringExtra(TossPayments.EXTRA_PAYMENT_INFO)?.let {
+            kotlin.runCatching { JSONObject(it) }.getOrNull()
+        }?.also {
             if (orderId.isBlank()) {
-                orderId =
-                    kotlin.runCatching { JSONObject(it).get("orderId").toString() }.getOrNull()
-                        .orEmpty()
+                orderId = it.optString("orderId")
             }
         }
         val paymentDom = intent?.getStringExtra(TossPayments.EXTRA_PAYMENT_DOM)
@@ -125,7 +136,7 @@ internal class TossPaymentActivity : AppCompatActivity() {
             !paymentDom.isNullOrBlank() -> paymentCanceledMessage
             methodName.isNullOrBlank() -> "Method is empty"
             clientKey.isNullOrBlank() -> "ClientKey is empty"
-            paymentPayload.isNullOrBlank() -> "PaymentInfo is empty"
+            paymentPayload == null -> "PaymentInfo is empty"
             else -> paymentCanceledMessage
         }
 
@@ -145,7 +156,7 @@ internal class TossPaymentActivity : AppCompatActivity() {
             !paymentDom.isNullOrBlank() -> {
                 viewPayment?.requestPaymentHtml(paymentDom, domain) ?: kotlin.run { finish() }
             }
-            !methodName.isNullOrBlank() && !clientKey.isNullOrBlank() && !paymentPayload.isNullOrBlank() -> {
+            !methodName.isNullOrBlank() && !clientKey.isNullOrBlank() && paymentPayload != null -> {
                 viewPayment?.requestPayment(clientKey, methodName, paymentPayload)
                     ?: kotlin.run { finish() }
             }

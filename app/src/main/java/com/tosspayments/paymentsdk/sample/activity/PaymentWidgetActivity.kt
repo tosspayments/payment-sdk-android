@@ -253,6 +253,8 @@ class PaymentWidgetActivity : AppCompatActivity() {
     }
 
     private fun handlePaymentSuccessResult(success: TossPaymentResult.Success) {
+        // 성공 콜백은 결제가 확정됐다는 뜻이 아닙니다.
+        // 가맹점 서버에서 주문 금액과 success.amount 가 같은지 확인한 뒤 결제 승인 API 를 호출해야 결제가 완료됩니다.
         val paymentType: String? = success.additionalParameters["paymentType"]
         if ("BRANDPAY".equals(paymentType, true)) {
             // TODO: 브랜드페이 승인

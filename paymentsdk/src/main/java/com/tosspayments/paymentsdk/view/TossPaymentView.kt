@@ -2,7 +2,6 @@ package com.tosspayments.paymentsdk.view
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -10,7 +9,7 @@ import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
 import com.tosspayments.paymentsdk.R
-import com.tosspayments.paymentsdk.extension.startSchemeIntent
+import com.tosspayments.paymentsdk.extension.openLink
 import com.tosspayments.paymentsdk.interfaces.BridgeObject
 import com.tosspayments.paymentsdk.interfaces.TossPaymentCallback
 import com.tosspayments.paymentsdk.interfaces.errorBridgeMethod
@@ -59,8 +58,6 @@ class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
 
     private fun handleOverrideUrl(requestedUri: Uri?): Boolean {
         return requestedUri?.let { uri ->
-            val requestedUrl = uri.toString()
-
             val isSuccess =
                 successUri.scheme.equals(uri.scheme) && successUri.host.equals(uri.host) && successUri.path.equals(
                     uri.path
@@ -83,14 +80,17 @@ class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
                         key !in arrayOf(CONST_PAYMENT_KEY, CONST_ORDER_ID, CONST_AMOUNT)
                     }.associateWith { key -> uri.getQueryParameter(key).orEmpty() }
 
-                    onSuccess(
-                        TossPaymentResult.Success(
-                            paymentKey = uri.getQueryParameter(CONST_PAYMENT_KEY).orEmpty(),
-                            orderId = uri.getQueryParameter(CONST_ORDER_ID).orEmpty(),
-                            amount = uri.getQueryParameter(CONST_AMOUNT)?.toDouble() ?: 0,
-                            additionalParameters = additionalParameters
-                        )
+                    val result = successResult(
+                        paymentKey = uri.getQueryParameter(CONST_PAYMENT_KEY).orEmpty(),
+                        orderId = uri.getQueryParameter(CONST_ORDER_ID).orEmpty(),
+                        amount = uri.getQueryParameter(CONST_AMOUNT),
+                        additionalParameters = additionalParameters
                     )
+
+                    when (result) {
+                        is TossPaymentResult.Success -> onSuccess(result)
+                        is TossPaymentResult.Fail -> onFailed(result)
+                    }
                     true
                 } ?: false
             } else if (isFailed || isCanceled) {
@@ -104,29 +104,8 @@ class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
                     )
                     true
                 } ?: false
-            } else if (!URLUtil.isNetworkUrl(requestedUrl) && !URLUtil.isJavaScriptUrl(requestedUrl)) {
-                return when (uri.scheme) {
-                    "intent" -> {
-                        context.startSchemeIntent(requestedUrl)
-                    }
-                    else -> {
-                        return try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                            true
-                        } catch (e: java.lang.Exception) {
-                            false
-                        }
-                    }
-                }
             } else {
-                /*
-                 * 삼성카드 백신 앱 onestore 링크 대응
-                 */
-                if (requestedUrl.startsWith("https://m.onestore") || requestedUrl.startsWith("https://onesto.re")) {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    return true
-                }
-                return false
+                context.openLink(uri, webLinksLeaveApp = false)
             }
         } ?: false
     }
@@ -147,24 +126,11 @@ class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
     }
 
     fun requestPayment(clientKey: String, method: TossPaymentMethod, paymentInfo: TossPaymentInfo) {
-        requestPayment(clientKey, method.displayName, paymentInfo.getPayload().toString())
+        requestPayment(clientKey, method.displayName, paymentInfo.getPayload())
     }
 
-    internal fun requestPayment(clientKey: String, methodName: String, jsonPayload: String) {
-        val orderId =
-            kotlin.runCatching { JSONObject(jsonPayload).get("orderId").toString() }.getOrNull()
-                .orEmpty()
-
-        val requestPaymentScript = StringBuilder()
-            .append("var tossPayments = TossPayments('${clientKey}');")
-            .append("tossPayments.requestPayment(")
-            .append("'${methodName}', ${jsonPayload})")
-            .append(".catch(function (error) {")
-            .append("TossPayment.error(error.code, error.message,'${orderId}');")
-            .append("})")
-            .toString()
-
-        requestPayment(requestPaymentScript)
+    internal fun requestPayment(clientKey: String, methodName: String, payload: JSONObject) {
+        requestPayment(PaymentScripts.requestPayment(clientKey, methodName, payload))
     }
 
     internal fun requestPaymentHtml(html: String, domain: String? = null) {
@@ -173,7 +139,7 @@ class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
         paymentWebView.run {
             webViewClient = getPaymentWebViewClient()
 
-            loadHtml(html, domain)
+            loadDocument(html, domain)
         }
     }
 
@@ -188,4 +154,23 @@ class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
     private fun showLoading(isShown: Boolean) {
         paymentWebView.visibility = if (isShown) View.GONE else View.VISIBLE
     }
+}
+
+internal fun successResult(
+    paymentKey: String,
+    orderId: String,
+    amount: String?,
+    additionalParameters: Map<String, String>
+): TossPaymentResult {
+    val paidAmount: Number = when (amount) {
+        null -> 0
+        else -> amount.toBigDecimalOrNull()?.toDouble()?.takeIf { it.isFinite() }
+            ?: return TossPaymentResult.Fail(
+                errorCode = "INVALID_AMOUNT",
+                errorMessage = "결제 금액을 확인할 수 없습니다.",
+                orderId = orderId
+            )
+    }
+
+    return TossPaymentResult.Success(paymentKey, orderId, paidAmount, additionalParameters)
 }

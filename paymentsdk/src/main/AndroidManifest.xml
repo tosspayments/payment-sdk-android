@@ -7,11 +7,13 @@
     <application>
         <activity
             android:name=".activity.TossPaymentActivity"
+            android:exported="false"
             android:launchMode="singleTask"
             android:screenOrientation="portrait" />
 
         <activity
             android:name=".activity.TossPaymentsWebActivity"
+            android:exported="false"
             android:launchMode="singleTask"
             android:screenOrientation="portrait" />
     </application>

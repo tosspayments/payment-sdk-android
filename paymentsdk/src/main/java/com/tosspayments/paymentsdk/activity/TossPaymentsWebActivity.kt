@@ -22,6 +22,7 @@ internal class TossPaymentsWebActivity : AppCompatActivity() {
             return Intent(context, TossPaymentsWebActivity::class.java)
                 .putExtra(Constants.EXTRA_KEY_DOMAIN, domain)
                 .putExtra(Constants.EXTRA_KEY_DATA, data)
+                .let(LaunchTickets::attach)
         }
     }
 
@@ -29,6 +30,12 @@ internal class TossPaymentsWebActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (!LaunchTickets.admits(intent, restored = savedInstanceState != null)) {
+            finish()
+            return
+        }
+
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.view_tosspayment)
 
@@ -64,13 +71,16 @@ internal class TossPaymentsWebActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
-        handleIntent(intent)
+
+        if (LaunchTickets.admits(intent, restored = false)) {
+            handleIntent(intent)
+        }
     }
 
     private fun handleIntent(intent: Intent?) {
         val html = intent?.getStringExtra(Constants.EXTRA_KEY_DATA).orEmpty()
         val domain = intent?.getStringExtra(Constants.EXTRA_KEY_DOMAIN).orEmpty()
-        webView.loadHtml(html, domain)
+        webView.loadDocument(html, domain)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

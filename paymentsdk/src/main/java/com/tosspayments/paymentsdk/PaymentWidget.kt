@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import com.tosspayments.paymentsdk.activity.TossPaymentActivity
 import com.tosspayments.paymentsdk.activity.TossPaymentsWebActivity
 import com.tosspayments.paymentsdk.interfaces.PaymentWidgetJavascriptInterface
 import com.tosspayments.paymentsdk.interfaces.errorBridgeMethod
@@ -23,7 +24,6 @@ class PaymentWidget(
     private val customerKey: String,
     paymentOptions: PaymentWidgetOptions? = null
 ) {
-    private val tossPayments: TossPayments = TossPayments(clientKey)
     private val redirectUrl = paymentOptions?.brandPayOption?.redirectUrl
     private var selectedPaymentMethod: SelectedPaymentMethod? = null
 
@@ -40,7 +40,7 @@ class PaymentWidget(
     private val htmlRequestActivityResult =
         activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK) {
-                methodWidget?.evaluateJavascript(
+                methodWidget?.evaluateScript(
                     result.data?.getStringExtra(Constants.EXTRA_KEY_DATA).orEmpty()
                 )
             }
@@ -115,12 +115,8 @@ class PaymentWidget(
 
     private fun handlePaymentDom(context: Context, orderId: String, paymentHtml: String) {
         if (paymentHtml.isNotBlank()) {
-            tossPayments.requestPayment(
-                context = context,
-                paymentHtml = paymentHtml,
-                orderId = orderId,
-                paymentResultLauncher = paymentResultLauncher,
-                domain = domain
+            paymentResultLauncher.launch(
+                TossPaymentActivity.getIntent(context, paymentHtml, orderId, domain)
             )
         }
     }

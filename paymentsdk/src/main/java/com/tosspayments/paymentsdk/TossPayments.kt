@@ -62,6 +62,7 @@ class TossPayments(private val clientKey: String) : TossPayment {
         }
     }
 
+    @Deprecated("This function is not intended for use outside the SDK.")
     override fun requestPayment(
         context: Context,
         paymentHtml: String,
@@ -74,6 +75,7 @@ class TossPayments(private val clientKey: String) : TossPayment {
         )
     }
 
+    @Deprecated("This function is not intended for use outside the SDK.")
     override fun requestPayment(
         context: Context,
         paymentHtml: String,

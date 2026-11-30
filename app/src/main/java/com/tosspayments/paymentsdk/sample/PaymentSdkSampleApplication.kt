@@ -6,6 +6,6 @@ import android.webkit.WebView
 class PaymentSdkSampleApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        WebView.setWebContentsDebuggingEnabled(true)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
     }
 }
