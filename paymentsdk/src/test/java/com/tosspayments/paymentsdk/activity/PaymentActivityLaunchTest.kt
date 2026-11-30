@@ -5,7 +5,9 @@ import android.app.Application
 import android.content.Intent
 import android.webkit.WebView
 import com.tosspayments.paymentsdk.R
+import com.tosspayments.paymentsdk.TossPayments
 import com.tosspayments.paymentsdk.model.Constants
+import com.tosspayments.paymentsdk.model.TossPaymentResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -47,14 +49,29 @@ class PaymentActivityLaunchTest {
     }
 
     @Test
-    fun `payment window started with a used launch closes without rendering`() {
+    fun `payment window started without the SDK reports a failed payment`() {
+        val intent = Intent(application, TossPaymentActivity::class.java)
+            .putExtra("extraPaymentDom", "<p>other</p>")
+            .putExtra("extraOrderId", "order-1")
+
+        val activity = paymentWindow(intent).create().get()
+
+        @Suppress("DEPRECATION")
+        val fail = shadowOf(activity).resultIntent
+            .getParcelableExtra<TossPaymentResult.Fail>(TossPayments.EXTRA_PAYMENT_RESULT_FAILED)
+        assertEquals(TossPayments.RESULT_PAYMENT_FAILED, shadowOf(activity).resultCode)
+        assertEquals("INVALID_REQUEST", fail?.errorCode)
+    }
+
+    @Test
+    fun `payment window started again with the same SDK request renders it`() {
         val intent = paymentWindowIntent("<p>first</p>")
         paymentWindow(intent).create()
 
         val activity = paymentWindow(Intent(intent)).create().get()
 
-        assertTrue(activity.isFinishing)
-        assertNull(activity.findViewById<WebView>(R.id.webview_payment))
+        assertFalse(activity.isFinishing)
+        assertTrue(loadedDocument(activity).contains("<p>first</p>"))
     }
 
     @Test
@@ -114,6 +131,17 @@ class PaymentActivityLaunchTest {
     }
 
     @Test
+    fun `web window started without the SDK closes with no result`() {
+        val intent = Intent(application, TossPaymentsWebActivity::class.java)
+            .putExtra(Constants.EXTRA_KEY_DATA, "<p>other</p>")
+
+        val activity = webWindow(intent).create().get()
+
+        assertEquals(Activity.RESULT_CANCELED, shadowOf(activity).resultCode)
+        assertNull(shadowOf(activity).resultIntent)
+    }
+
+    @Test
     fun `restored web window renders its original document`() {
         val intent = TossPaymentsWebActivity.getIntent(application, null, "<p>first</p>")
         webWindow(intent).create()
@@ -122,6 +150,17 @@ class PaymentActivityLaunchTest {
 
         assertFalse(activity.isFinishing)
         assertTrue(loadedDocument(activity).contains("<p>first</p>"))
+    }
+
+    @Test
+    fun `open web window renders a new request from the SDK`() {
+        val controller = webWindow(
+            TossPaymentsWebActivity.getIntent(application, null, "<p>first</p>")
+        ).create()
+
+        controller.newIntent(TossPaymentsWebActivity.getIntent(application, null, "<p>second</p>"))
+
+        assertTrue(loadedDocument(controller.get()).contains("<p>second</p>"))
     }
 
     @Test

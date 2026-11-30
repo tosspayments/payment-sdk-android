@@ -22,7 +22,7 @@ internal class TossPaymentsWebActivity : AppCompatActivity() {
             return Intent(context, TossPaymentsWebActivity::class.java)
                 .putExtra(Constants.EXTRA_KEY_DOMAIN, domain)
                 .putExtra(Constants.EXTRA_KEY_DATA, data)
-                .let(LaunchTickets::attach)
+                .let { LaunchOrigin.mark(context, it) }
         }
     }
 
@@ -31,7 +31,7 @@ internal class TossPaymentsWebActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (!LaunchTickets.admits(intent, restored = savedInstanceState != null)) {
+        if (!LaunchOrigin.admits(this, intent)) {
             finish()
             return
         }
@@ -72,7 +72,7 @@ internal class TossPaymentsWebActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
 
-        if (LaunchTickets.admits(intent, restored = false)) {
+        if (LaunchOrigin.admits(this, intent)) {
             handleIntent(intent)
         }
     }

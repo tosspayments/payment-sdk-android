@@ -32,7 +32,7 @@ internal class TossPaymentActivity : AppCompatActivity() {
                 putExtra(TossPayments.EXTRA_METHOD, method.displayName)
                 putExtra(TossPayments.EXTRA_PAYMENT_INFO, tossPaymentInfo.getPayload().toString())
                 putExtra(Constants.EXTRA_KEY_DOMAIN, domain)
-            }.let(LaunchTickets::attach)
+            }.let { LaunchOrigin.mark(context, it) }
         }
 
         internal fun getIntent(
@@ -45,7 +45,7 @@ internal class TossPaymentActivity : AppCompatActivity() {
                 .putExtra(TossPayments.EXTRA_PAYMENT_DOM, dom)
                 .putExtra(TossPayments.EXTRA_ORDER_ID, orderId)
                 .putExtra(Constants.EXTRA_KEY_DOMAIN, domain)
-                .let(LaunchTickets::attach)
+                .let { LaunchOrigin.mark(context, it) }
         }
     }
 
@@ -81,7 +81,18 @@ internal class TossPaymentActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (!LaunchTickets.admits(intent, restored = savedInstanceState != null)) {
+        if (!LaunchOrigin.admits(this, intent)) {
+            setResult(
+                TossPayments.RESULT_PAYMENT_FAILED, Intent()
+                    .putExtra(
+                        TossPayments.EXTRA_PAYMENT_RESULT_FAILED,
+                        TossPaymentResult.Fail(
+                            errorCode = "INVALID_REQUEST",
+                            errorMessage = "Payment request is not recognized",
+                            orderId = ""
+                        )
+                    )
+            )
             finish()
             return
         }
@@ -106,7 +117,7 @@ internal class TossPaymentActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
 
-        if (LaunchTickets.admits(intent, restored = false)) {
+        if (LaunchOrigin.admits(this, intent)) {
             handleIntent(intent)
         }
     }
