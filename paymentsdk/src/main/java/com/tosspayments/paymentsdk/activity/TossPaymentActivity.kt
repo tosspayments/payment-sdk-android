@@ -39,12 +39,14 @@ internal class TossPaymentActivity : AppCompatActivity() {
             context: Context,
             dom: String,
             orderId: String,
-            domain: String? = null
+            domain: String? = null,
+            redirectUrl: String? = null
         ): Intent {
             return Intent(context, TossPaymentActivity::class.java)
                 .putExtra(TossPayments.EXTRA_PAYMENT_DOM, dom)
                 .putExtra(TossPayments.EXTRA_ORDER_ID, orderId)
                 .putExtra(Constants.EXTRA_KEY_DOMAIN, domain)
+                .putExtra(TossPayments.EXTRA_REDIRECT_URL, redirectUrl)
                 .let { LaunchOrigin.mark(context, it) }
         }
     }
@@ -142,6 +144,7 @@ internal class TossPaymentActivity : AppCompatActivity() {
         val paymentDom = intent?.getStringExtra(TossPayments.EXTRA_PAYMENT_DOM)
         val paymentCanceledMessage = "사용자에 의해 결제가 취소되었습니다."
         val domain = intent?.getStringExtra(Constants.EXTRA_KEY_DOMAIN)
+        val redirectUrl = intent?.getStringExtra(TossPayments.EXTRA_REDIRECT_URL)
 
         val errorMessage = when {
             !paymentDom.isNullOrBlank() -> paymentCanceledMessage
@@ -165,7 +168,8 @@ internal class TossPaymentActivity : AppCompatActivity() {
 
         when {
             !paymentDom.isNullOrBlank() -> {
-                viewPayment?.requestPaymentHtml(paymentDom, domain) ?: kotlin.run { finish() }
+                viewPayment?.requestPaymentHtml(paymentDom, orderId, domain, redirectUrl)
+                    ?: kotlin.run { finish() }
             }
             !methodName.isNullOrBlank() && !clientKey.isNullOrBlank() && paymentPayload != null -> {
                 viewPayment?.requestPayment(clientKey, methodName, paymentPayload)

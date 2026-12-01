@@ -1,18 +1,19 @@
 package com.tosspayments.paymentsdk.view
 
 import android.content.Context
-import android.net.Uri
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.widget.FrameLayout
 import com.tosspayments.paymentsdk.R
-import com.tosspayments.paymentsdk.extension.openLink
+import com.tosspayments.paymentsdk.extension.openWebLink
 import com.tosspayments.paymentsdk.interfaces.BridgeObject
 import com.tosspayments.paymentsdk.interfaces.PaymentWidgetJavascriptInterface
 import com.tosspayments.paymentsdk.model.PaymentWidgetStatusListener
 import com.tosspayments.paymentsdk.model.TossPaymentResult
+import com.tosspayments.paymentsdk.navigation.PaymentNavigationPolicy
+import com.tosspayments.paymentsdk.navigation.PaymentNavigator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,9 +55,6 @@ sealed class PaymentWidgetContainer(context: Context, attrs: AttributeSet? = nul
         }
     }
 
-    private fun handleOverrideUrl(requestedUri: Uri?): Boolean {
-        return requestedUri?.let { context.openLink(it, webLinksLeaveApp = true) } ?: false
-    }
 
     protected fun renderWidget(
         clientKey: String,
@@ -65,6 +63,7 @@ sealed class PaymentWidgetContainer(context: Context, attrs: AttributeSet? = nul
         redirectUrl: String? = null,
         appendWidgetRenderScript: StringBuilder.() -> StringBuilder
     ) {
+        val navigator = PaymentNavigator(PaymentNavigationPolicy(null, redirectUrl))
         val renderMethodScript = StringBuilder()
             .appendLine(PaymentScripts.paymentWidget(clientKey, customerKey, redirectUrl))
             .appendWidgetRenderScript()
@@ -77,8 +76,8 @@ sealed class PaymentWidgetContainer(context: Context, attrs: AttributeSet? = nul
                 evaluateScript(renderMethodScript)
                 methodRenderCalled = true
             },
-            {
-                handleOverrideUrl(this)
+            { uri, toMainFrame ->
+                navigator.overrides(context, uri, toMainFrame) || context.openWebLink(uri)
             }
         )
     }

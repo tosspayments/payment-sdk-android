@@ -19,6 +19,7 @@ class TossPayments(private val clientKey: String) : TossPayment {
         internal const val EXTRA_METHOD = "extraMethod"
         internal const val EXTRA_PAYMENT_DOM = "extraPaymentDom"
         internal const val EXTRA_ORDER_ID = "extraOrderId"
+        internal const val EXTRA_REDIRECT_URL = "extraRedirectUrl"
 
         const val EXTRA_PAYMENT_RESULT_SUCCESS = "extraPaymentResultSuccess"
         const val EXTRA_PAYMENT_RESULT_FAILED = "extraPaymentResultFailed"

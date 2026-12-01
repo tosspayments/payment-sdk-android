@@ -6,32 +6,24 @@ import android.content.Intent
 import android.net.Uri
 import java.net.URISyntaxException
 
-internal enum class LinkAction { LOAD_IN_WEBVIEW, CANCEL, START_APP_INTENT, VIEW }
-
-internal fun Context.openLink(uri: Uri, webLinksLeaveApp: Boolean): Boolean {
-    return when (linkAction(uri.scheme, uri.host, webLinksLeaveApp)) {
-        LinkAction.LOAD_IN_WEBVIEW -> false
-        LinkAction.CANCEL -> true
-        LinkAction.START_APP_INTENT -> startAppIntent(uri.toString())
-        LinkAction.VIEW -> startView(uri)
+internal fun Context.openExternally(uri: Uri): Boolean {
+    return if (uri.scheme.equals("intent", ignoreCase = true)) {
+        startAppIntent(uri.toString())
+    } else {
+        startView(uri)
     }
 }
 
-internal fun linkAction(scheme: String?, host: String?, webLinksLeaveApp: Boolean): LinkAction {
-    return when (scheme.orEmpty().lowercase()) {
-        "", "javascript" -> LinkAction.LOAD_IN_WEBVIEW
-        "http" -> if (webLinksLeaveApp) LinkAction.VIEW else LinkAction.LOAD_IN_WEBVIEW
-        "https" -> {
-            if (webLinksLeaveApp || host.orEmpty().lowercase() in STORE_HOSTS) {
-                LinkAction.VIEW
-            } else {
-                LinkAction.LOAD_IN_WEBVIEW
-            }
-        }
-        "file", "content", "data" -> LinkAction.CANCEL
-        "intent" -> LinkAction.START_APP_INTENT
-        else -> LinkAction.VIEW
+internal fun Context.openWebLink(uri: Uri?): Boolean {
+    if (uri == null || !uri.isWebLink()) {
+        return false
     }
+    startView(uri)
+    return true
+}
+
+internal fun Uri.isWebLink(): Boolean {
+    return scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true)
 }
 
 internal fun Context.startAppIntent(url: String): Boolean {
@@ -76,8 +68,3 @@ private fun Context.startView(uri: Uri): Boolean {
         false
     }
 }
-
-/*
- * 삼성카드 백신 앱 onestore 링크 대응
- */
-private val STORE_HOSTS = setOf("m.onestore.co.kr", "m.onestore.net", "onesto.re")

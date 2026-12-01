@@ -76,7 +76,7 @@ class PaymentWebView(context: Context, attrs: AttributeSet? = null) : WebView(co
         domain: String?,
         htmlFileName: String,
         onPageFinished: WebView.() -> Unit,
-        shouldOverrideUrlLoading: Uri?.() -> Boolean
+        shouldOverrideUrlLoading: (Uri?, Boolean) -> Boolean
     ) {
         val host = baseUrl(domain)
         val htmlFileUrl = "${host}/assets/$htmlFileName"
@@ -118,7 +118,7 @@ class PaymentWebView(context: Context, attrs: AttributeSet? = null) : WebView(co
                 view: WebView,
                 request: WebResourceRequest
             ): Boolean {
-                return shouldOverrideUrlLoading(request.url)
+                return shouldOverrideUrlLoading(request.url, request.isForMainFrame)
             }
         }
 

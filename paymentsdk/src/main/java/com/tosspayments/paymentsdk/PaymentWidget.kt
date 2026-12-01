@@ -99,7 +99,7 @@ class PaymentWidget(
             textBridgeMethod("requestHTML") { html ->
                 methodWidget?.context?.let {
                     htmlRequestActivityResult.launch(
-                        TossPaymentsWebActivity.getIntent(it, domain, html)
+                        TossPaymentsWebActivity.getIntent(it, domain, html, redirectUrl)
                     )
                 }
             },
@@ -116,7 +116,7 @@ class PaymentWidget(
     private fun handlePaymentDom(context: Context, orderId: String, paymentHtml: String) {
         if (paymentHtml.isNotBlank()) {
             paymentResultLauncher.launch(
-                TossPaymentActivity.getIntent(context, paymentHtml, orderId, domain)
+                TossPaymentActivity.getIntent(context, paymentHtml, orderId, domain, redirectUrl)
             )
         }
     }
