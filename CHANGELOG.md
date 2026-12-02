@@ -1,8 +1,17 @@
-# Unreleased
+# 0.1.24 (2026.12.02)
 ## Changed
 ### 결제 성공 URL 에 orderId 가 없으면 onFailed(INVALID_PAYMENT_RESULT)로 전달
 ### 결제 성공 URL 의 orderId 가 요청 값과 다르면 결과로 전달하지 않음
 ### 결제 흐름에서 http 페이지로 이동하지 않음
+### 결제 성공 URL 의 amount 가 숫자가 아니면 onFailed(INVALID_AMOUNT)로 전달
+### SDK 가 띄우지 않은 요청으로 결제 화면이 열리면 INVALID_REQUEST 실패를 전달하고 닫음
+### intent 링크는 BROWSABLE 카테고리를 붙이고 component, selector 없이 실행
+### file, content, data 링크는 열지 않음
+### onestore 링크는 호스트가 같을 때만 외부 앱으로 엶
+### 결제창 WebView 의 파일, content 접근을 끔
+## Deprecated
+### SDK 안에서만 쓰는 공개 함수: paymentHtml 을 받는 TossPayments.requestPayment, PaymentWebView.loadHtml, PaymentWidgetContainer.evaluateJavascript, PaymentWidgetContainer.addJavascriptInterface, Context.startSchemeIntent
+### 호출되지 않는 TossPaymentCallback.onSuccess(html)
 
 # 0.1.23 (2026.11.26)
 ## Changed
