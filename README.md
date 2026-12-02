@@ -104,6 +104,22 @@ paymentWidget.requestPayment(
 )
 ```
 
+### 결제 승인
+
+`onPaymentSuccess` 콜백은 결제가 확정됐다는 뜻이 아닙니다. 콜백으로 받은 `paymentKey`, `orderId`, `amount`를 가맹점 서버로 보내고, 서버에서 `amount`가 주문 금액과 같은지 확인한 뒤 [결제 승인 API](https://docs.tosspayments.com/reference#결제-승인)를 호출해야 결제가 완료됩니다.
+
+```kotlin
+val paymentCallback = object : PaymentCallback {
+    override fun onPaymentSuccess(success: TossPaymentResult.Success) {
+        // 가맹점 서버로 success.paymentKey, success.orderId, success.amount 를 보내 금액을 확인하고 결제를 승인하세요.
+    }
+
+    override fun onPaymentFailed(fail: TossPaymentResult.Fail) {
+        // fail.errorCode, fail.errorMessage 를 확인하세요.
+    }
+}
+```
+
 ### 연동 가이드
 
 * [결제창 연동하기](https://docs.tosspayments.com/guides/payment/integration): 결제창에서 고객이 결제수단을 선택하고, 결제 정보를 입력해서 결제를 완료합니다. 

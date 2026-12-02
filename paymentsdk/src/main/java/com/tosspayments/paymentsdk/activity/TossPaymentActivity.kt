@@ -32,19 +32,22 @@ internal class TossPaymentActivity : AppCompatActivity() {
                 putExtra(TossPayments.EXTRA_METHOD, method.displayName)
                 putExtra(TossPayments.EXTRA_PAYMENT_INFO, tossPaymentInfo.getPayload().toString())
                 putExtra(Constants.EXTRA_KEY_DOMAIN, domain)
-            }
+            }.let { LaunchOrigin.mark(context, it) }
         }
 
         internal fun getIntent(
             context: Context,
             dom: String,
             orderId: String,
-            domain: String? = null
+            domain: String? = null,
+            redirectUrl: String? = null
         ): Intent {
             return Intent(context, TossPaymentActivity::class.java)
                 .putExtra(TossPayments.EXTRA_PAYMENT_DOM, dom)
                 .putExtra(TossPayments.EXTRA_ORDER_ID, orderId)
                 .putExtra(Constants.EXTRA_KEY_DOMAIN, domain)
+                .putExtra(TossPayments.EXTRA_REDIRECT_URL, redirectUrl)
+                .let { LaunchOrigin.mark(context, it) }
         }
     }
 
@@ -61,6 +64,7 @@ internal class TossPaymentActivity : AppCompatActivity() {
                 finish()
             }
 
+            @Deprecated("This function is never called.")
             override fun onSuccess(html: String) {
                 setResult(RESULT_OK, Intent().putExtra(Constants.EXTRA_KEY_DATA, html))
                 finish()
@@ -78,6 +82,23 @@ internal class TossPaymentActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (!LaunchOrigin.admits(this, intent)) {
+            setResult(
+                TossPayments.RESULT_PAYMENT_FAILED, Intent()
+                    .putExtra(
+                        TossPayments.EXTRA_PAYMENT_RESULT_FAILED,
+                        TossPaymentResult.Fail(
+                            errorCode = "INVALID_REQUEST",
+                            errorMessage = "Payment request is not recognized",
+                            orderId = ""
+                        )
+                    )
+            )
+            finish()
+            return
+        }
+
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_tosspayment)
 
@@ -97,7 +118,10 @@ internal class TossPaymentActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
-        handleIntent(intent)
+
+        if (LaunchOrigin.admits(this, intent)) {
+            handleIntent(intent)
+        }
     }
 
     private fun initViews() {
@@ -110,22 +134,23 @@ internal class TossPaymentActivity : AppCompatActivity() {
         var orderId = intent?.getStringExtra(TossPayments.EXTRA_ORDER_ID).orEmpty()
         val clientKey = intent?.getStringExtra(TossPayments.EXTRA_CLIENT_KEY)
         val methodName = intent?.getStringExtra(TossPayments.EXTRA_METHOD)
-        val paymentPayload = intent?.getStringExtra(TossPayments.EXTRA_PAYMENT_INFO)?.also {
+        val paymentPayload = intent?.getStringExtra(TossPayments.EXTRA_PAYMENT_INFO)?.let {
+            kotlin.runCatching { JSONObject(it) }.getOrNull()
+        }?.also {
             if (orderId.isBlank()) {
-                orderId =
-                    kotlin.runCatching { JSONObject(it).get("orderId").toString() }.getOrNull()
-                        .orEmpty()
+                orderId = it.optString("orderId")
             }
         }
         val paymentDom = intent?.getStringExtra(TossPayments.EXTRA_PAYMENT_DOM)
         val paymentCanceledMessage = "사용자에 의해 결제가 취소되었습니다."
         val domain = intent?.getStringExtra(Constants.EXTRA_KEY_DOMAIN)
+        val redirectUrl = intent?.getStringExtra(TossPayments.EXTRA_REDIRECT_URL)
 
         val errorMessage = when {
             !paymentDom.isNullOrBlank() -> paymentCanceledMessage
             methodName.isNullOrBlank() -> "Method is empty"
             clientKey.isNullOrBlank() -> "ClientKey is empty"
-            paymentPayload.isNullOrBlank() -> "PaymentInfo is empty"
+            paymentPayload == null -> "PaymentInfo is empty"
             else -> paymentCanceledMessage
         }
 
@@ -143,9 +168,10 @@ internal class TossPaymentActivity : AppCompatActivity() {
 
         when {
             !paymentDom.isNullOrBlank() -> {
-                viewPayment?.requestPaymentHtml(paymentDom, domain) ?: kotlin.run { finish() }
+                viewPayment?.requestPaymentHtml(paymentDom, orderId, domain, redirectUrl)
+                    ?: kotlin.run { finish() }
             }
-            !methodName.isNullOrBlank() && !clientKey.isNullOrBlank() && !paymentPayload.isNullOrBlank() -> {
+            !methodName.isNullOrBlank() && !clientKey.isNullOrBlank() && paymentPayload != null -> {
                 viewPayment?.requestPayment(clientKey, methodName, paymentPayload)
                     ?: kotlin.run { finish() }
             }

@@ -58,8 +58,7 @@ class PaymentMethod(context: Context, attrs: AttributeSet? = null) :
     internal fun requestPayment(paymentInfo: PaymentInfo) {
         if (methodRenderCalled) {
             this.orderId = paymentInfo.orderId
-            val requestPaymentPayload = paymentInfo.getPayload()
-            evaluateJavascript("paymentWidget.requestPaymentForNativeSDK($requestPaymentPayload)")
+            evaluateScript(PaymentScripts.requestWidgetPayment(paymentInfo.getPayload()))
         } else {
             this.orderId = ""
             throw IllegalArgumentException(MESSAGE_NOT_RENDERED)
@@ -70,7 +69,7 @@ class PaymentMethod(context: Context, attrs: AttributeSet? = null) :
     @Throws(IllegalAccessException::class)
     internal fun updateAmount(amount: Number, description: String = "") {
         if (methodRenderCalled) {
-            evaluateJavascript("paymentMethods.updateAmount(${amount}, '${description}');")
+            evaluateScript(PaymentScripts.updateAmount(amount, description))
         } else {
             throw IllegalArgumentException(MESSAGE_NOT_RENDERED)
         }

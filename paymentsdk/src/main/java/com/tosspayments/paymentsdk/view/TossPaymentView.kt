@@ -2,7 +2,6 @@ package com.tosspayments.paymentsdk.view
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -10,22 +9,21 @@ import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
 import com.tosspayments.paymentsdk.R
-import com.tosspayments.paymentsdk.extension.startSchemeIntent
 import com.tosspayments.paymentsdk.interfaces.BridgeObject
 import com.tosspayments.paymentsdk.interfaces.TossPaymentCallback
 import com.tosspayments.paymentsdk.interfaces.errorBridgeMethod
 import com.tosspayments.paymentsdk.model.TossPaymentResult
 import com.tosspayments.paymentsdk.model.paymentinfo.TossPaymentInfo
 import com.tosspayments.paymentsdk.model.paymentinfo.TossPaymentMethod
+import com.tosspayments.paymentsdk.navigation.PaymentNavigationPolicy
+import com.tosspayments.paymentsdk.navigation.PaymentNavigator
 import org.json.JSONObject
 
 @SuppressLint("SetJavaScriptEnabled")
 class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
     FrameLayout(context, attrs) {
-    private val successUri = TossPaymentInfo.successUri
-    private val failUri = TossPaymentInfo.failUri
-
     private val paymentWebView: PaymentWebView
+    private var navigator = PaymentNavigator(PaymentNavigationPolicy(null, null))
 
     var callback: TossPaymentCallback? = null
 
@@ -48,87 +46,61 @@ class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
                 }
             }
 
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                navigator.deliverFailedResultLoad(
+                    request?.url,
+                    request?.isForMainFrame == true,
+                    ::deliverSuccess,
+                    ::deliverFail
+                )
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                return handleOverrideUrl(request?.url)
+                return navigator.overrides(
+                    context,
+                    request?.url,
+                    request?.isForMainFrame == true,
+                    ::deliverSuccess,
+                    ::deliverFail
+                )
             }
         }
     }
 
-    private fun handleOverrideUrl(requestedUri: Uri?): Boolean {
-        return requestedUri?.let { uri ->
-            val requestedUrl = uri.toString()
+    private fun deliverSuccess(uri: Uri) {
+        val additionalParameters = uri.queryParameterNames.filter { key ->
+            key !in arrayOf(CONST_PAYMENT_KEY, CONST_ORDER_ID, CONST_AMOUNT)
+        }.associateWith { key -> uri.getQueryParameter(key).orEmpty() }
 
-            val isSuccess =
-                successUri.scheme.equals(uri.scheme) && successUri.host.equals(uri.host) && successUri.path.equals(
-                    uri.path
-                )
+        val result = successResult(
+            paymentKey = uri.getQueryParameter(CONST_PAYMENT_KEY).orEmpty(),
+            orderId = uri.getQueryParameter(CONST_ORDER_ID).orEmpty(),
+            amount = uri.getQueryParameter(CONST_AMOUNT),
+            additionalParameters = additionalParameters
+        )
 
-            val isCanceled = try {
-                "PAY_PROCESS_CANCELED".equals(uri.getQueryParameter("code"), true)
-            } catch (e: Exception) {
-                false
-            }
+        when (result) {
+            is TossPaymentResult.Success -> callback?.onSuccess(result)
+            is TossPaymentResult.Fail -> callback?.onFailed(result)
+        }
+    }
 
-            val isFailed =
-                failUri.scheme.equals(uri.scheme) && failUri.host.equals(uri.host) && failUri.path.equals(
-                    uri.path
-                )
-
-            if (isSuccess) {
-                callback?.run {
-                    val additionalParameters = uri.queryParameterNames.filter { key ->
-                        key !in arrayOf(CONST_PAYMENT_KEY, CONST_ORDER_ID, CONST_AMOUNT)
-                    }.associateWith { key -> uri.getQueryParameter(key).orEmpty() }
-
-                    onSuccess(
-                        TossPaymentResult.Success(
-                            paymentKey = uri.getQueryParameter(CONST_PAYMENT_KEY).orEmpty(),
-                            orderId = uri.getQueryParameter(CONST_ORDER_ID).orEmpty(),
-                            amount = uri.getQueryParameter(CONST_AMOUNT)?.toDouble() ?: 0,
-                            additionalParameters = additionalParameters
-                        )
-                    )
-                    true
-                } ?: false
-            } else if (isFailed || isCanceled) {
-                callback?.run {
-                    onFailed(
-                        TossPaymentResult.Fail(
-                            errorCode = uri.getQueryParameter(CONST_CODE).orEmpty(),
-                            errorMessage = uri.getQueryParameter(CONST_MESSAGE).orEmpty(),
-                            orderId = uri.getQueryParameter(CONST_ORDER_ID).orEmpty()
-                        )
-                    )
-                    true
-                } ?: false
-            } else if (!URLUtil.isNetworkUrl(requestedUrl) && !URLUtil.isJavaScriptUrl(requestedUrl)) {
-                return when (uri.scheme) {
-                    "intent" -> {
-                        context.startSchemeIntent(requestedUrl)
-                    }
-                    else -> {
-                        return try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                            true
-                        } catch (e: java.lang.Exception) {
-                            false
-                        }
-                    }
-                }
-            } else {
-                /*
-                 * 삼성카드 백신 앱 onestore 링크 대응
-                 */
-                if (requestedUrl.startsWith("https://m.onestore") || requestedUrl.startsWith("https://onesto.re")) {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    return true
-                }
-                return false
-            }
-        } ?: false
+    private fun deliverFail(uri: Uri) {
+        callback?.onFailed(
+            TossPaymentResult.Fail(
+                errorCode = uri.getQueryParameter(CONST_CODE).orEmpty(),
+                errorMessage = uri.getQueryParameter(CONST_MESSAGE).orEmpty(),
+                orderId = uri.getQueryParameter(CONST_ORDER_ID).orEmpty()
+            )
+        )
     }
 
     init {
@@ -137,7 +109,7 @@ class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
                 bridgeObjects = listOf(
                     BridgeObject(
                         PaymentWebView.INTERFACE_NAME_PAYMENT,
-                        mapOf(errorBridgeMethod { callback?.onFailed(it) })
+                        mapOf(errorBridgeMethod { fail -> navigator.deliverOnce { callback?.onFailed(fail) } })
                     )
                 )
 
@@ -147,33 +119,27 @@ class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
     }
 
     fun requestPayment(clientKey: String, method: TossPaymentMethod, paymentInfo: TossPaymentInfo) {
-        requestPayment(clientKey, method.displayName, paymentInfo.getPayload().toString())
+        requestPayment(clientKey, method.displayName, paymentInfo.getPayload())
     }
 
-    internal fun requestPayment(clientKey: String, methodName: String, jsonPayload: String) {
-        val orderId =
-            kotlin.runCatching { JSONObject(jsonPayload).get("orderId").toString() }.getOrNull()
-                .orEmpty()
-
-        val requestPaymentScript = StringBuilder()
-            .append("var tossPayments = TossPayments('${clientKey}');")
-            .append("tossPayments.requestPayment(")
-            .append("'${methodName}', ${jsonPayload})")
-            .append(".catch(function (error) {")
-            .append("TossPayment.error(error.code, error.message,'${orderId}');")
-            .append("})")
-            .toString()
-
-        requestPayment(requestPaymentScript)
+    internal fun requestPayment(clientKey: String, methodName: String, payload: JSONObject) {
+        navigator = PaymentNavigator(PaymentNavigationPolicy(payload.optString(CONST_ORDER_ID), null))
+        requestPayment(PaymentScripts.requestPayment(clientKey, methodName, payload))
     }
 
-    internal fun requestPaymentHtml(html: String, domain: String? = null) {
+    internal fun requestPaymentHtml(
+        html: String,
+        orderId: String,
+        domain: String? = null,
+        redirectUrl: String? = null
+    ) {
+        navigator = PaymentNavigator(PaymentNavigationPolicy(orderId, redirectUrl))
         showLoading(true)
 
         paymentWebView.run {
             webViewClient = getPaymentWebViewClient()
 
-            loadHtml(html, domain)
+            loadDocument(html, domain)
         }
     }
 
@@ -188,4 +154,23 @@ class TossPaymentView(context: Context, attrs: AttributeSet? = null) :
     private fun showLoading(isShown: Boolean) {
         paymentWebView.visibility = if (isShown) View.GONE else View.VISIBLE
     }
+}
+
+internal fun successResult(
+    paymentKey: String,
+    orderId: String,
+    amount: String?,
+    additionalParameters: Map<String, String>
+): TossPaymentResult {
+    val paidAmount: Number = when (amount) {
+        null -> 0
+        else -> amount.toBigDecimalOrNull()?.toDouble()?.takeIf { it.isFinite() }
+            ?: return TossPaymentResult.Fail(
+                errorCode = "INVALID_AMOUNT",
+                errorMessage = "결제 금액을 확인할 수 없습니다.",
+                orderId = orderId
+            )
+    }
+
+    return TossPaymentResult.Success(paymentKey, orderId, paidAmount, additionalParameters)
 }

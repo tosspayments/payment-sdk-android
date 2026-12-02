@@ -1,20 +1,19 @@
 package com.tosspayments.paymentsdk.view
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.widget.FrameLayout
 import com.tosspayments.paymentsdk.R
-import com.tosspayments.paymentsdk.extension.startSchemeIntent
+import com.tosspayments.paymentsdk.extension.openWebLink
 import com.tosspayments.paymentsdk.interfaces.BridgeObject
 import com.tosspayments.paymentsdk.interfaces.PaymentWidgetJavascriptInterface
 import com.tosspayments.paymentsdk.model.PaymentWidgetStatusListener
 import com.tosspayments.paymentsdk.model.TossPaymentResult
+import com.tosspayments.paymentsdk.navigation.PaymentNavigationPolicy
+import com.tosspayments.paymentsdk.navigation.PaymentNavigator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -56,31 +55,6 @@ sealed class PaymentWidgetContainer(context: Context, attrs: AttributeSet? = nul
         }
     }
 
-    private fun handleOverrideUrl(requestedUri: Uri?): Boolean {
-        return requestedUri?.let { uri ->
-            val requestedUrl = uri.toString()
-
-            return when {
-                URLUtil.isNetworkUrl(requestedUrl) -> {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    true
-                }
-                !URLUtil.isJavaScriptUrl(requestedUrl) -> {
-                    if ("intent".equals(uri.scheme, true)) {
-                        context.startSchemeIntent(requestedUrl)
-                    } else {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                            true
-                        } catch (e: java.lang.Exception) {
-                            false
-                        }
-                    }
-                }
-                else -> false
-            }
-        } ?: false
-    }
 
     protected fun renderWidget(
         clientKey: String,
@@ -89,11 +63,9 @@ sealed class PaymentWidgetContainer(context: Context, attrs: AttributeSet? = nul
         redirectUrl: String? = null,
         appendWidgetRenderScript: StringBuilder.() -> StringBuilder
     ) {
-        val paymentWidgetConstructor =
-            "PaymentWidget('$clientKey', '$customerKey', {'brandpay':{'redirectUrl':'${redirectUrl.orEmpty()}'}, 'service': 'payment-widget-android'})"
-
+        val navigator = PaymentNavigator(PaymentNavigationPolicy(null, redirectUrl))
         val renderMethodScript = StringBuilder()
-            .appendLine("var paymentWidget = $paymentWidgetConstructor;")
+            .appendLine(PaymentScripts.paymentWidget(clientKey, customerKey, redirectUrl))
             .appendWidgetRenderScript()
             .toString()
 
@@ -101,19 +73,25 @@ sealed class PaymentWidgetContainer(context: Context, attrs: AttributeSet? = nul
             domain,
             "tosspayment_widget.html",
             {
-                evaluateJavascript(renderMethodScript)
+                evaluateScript(renderMethodScript)
                 methodRenderCalled = true
             },
-            {
-                handleOverrideUrl(this)
+            { uri, toMainFrame ->
+                navigator.overrides(context, uri, toMainFrame) || context.openWebLink(uri)
             }
         )
     }
 
+    @Deprecated("This function is not intended for use outside the SDK.")
     fun evaluateJavascript(script: String, resultCallback: ValueCallback<String>? = null) {
+        evaluateScript(script, resultCallback)
+    }
+
+    internal fun evaluateScript(script: String, resultCallback: ValueCallback<String>? = null) {
         paymentWebView.evaluateJavascript("javascript:$script", resultCallback)
     }
 
+    @Deprecated("This function is not intended for use outside the SDK.")
     fun addJavascriptInterface(javascriptInterface: PaymentWidgetJavascriptInterface) {
         paymentWebView.addJavascriptInterface(
             javascriptInterface,

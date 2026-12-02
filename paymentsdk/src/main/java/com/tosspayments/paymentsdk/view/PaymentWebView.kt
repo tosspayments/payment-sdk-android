@@ -50,6 +50,8 @@ class PaymentWebView(context: Context, attrs: AttributeSet? = null) : WebView(co
             javaScriptEnabled = true
             javaScriptCanOpenWindowsAutomatically = true
             domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
         }
 
         webChromeClient = WebChromeClient()
@@ -74,7 +76,7 @@ class PaymentWebView(context: Context, attrs: AttributeSet? = null) : WebView(co
         domain: String?,
         htmlFileName: String,
         onPageFinished: WebView.() -> Unit,
-        shouldOverrideUrlLoading: Uri?.() -> Boolean
+        shouldOverrideUrlLoading: (Uri?, Boolean) -> Boolean
     ) {
         val host = baseUrl(domain)
         val htmlFileUrl = "${host}/assets/$htmlFileName"
@@ -116,14 +118,19 @@ class PaymentWebView(context: Context, attrs: AttributeSet? = null) : WebView(co
                 view: WebView,
                 request: WebResourceRequest
             ): Boolean {
-                return shouldOverrideUrlLoading(request.url)
+                return shouldOverrideUrlLoading(request.url, request.isForMainFrame)
             }
         }
 
         loadUrl(htmlFileUrl)
     }
 
+    @Deprecated("This function is not intended for use outside the SDK.")
     fun loadHtml(html: String, domain: String? = null) {
+        loadDocument(html, domain)
+    }
+
+    internal fun loadDocument(html: String, domain: String? = null) {
         val baseUrl = baseUrl(domain)
 
         loadDataWithBaseURL(
@@ -136,7 +143,7 @@ class PaymentWebView(context: Context, attrs: AttributeSet? = null) : WebView(co
     }
 
     internal fun loadAsset(htmlFileName: String) {
-        loadHtml(readAsset(htmlFileName))
+        loadDocument(readAsset(htmlFileName))
     }
 
     internal fun setHeight(heightPx: Float?) {

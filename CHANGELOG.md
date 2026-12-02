@@ -1,3 +1,9 @@
+# Unreleased
+## Changed
+### 결제 성공 URL 에 orderId 가 없으면 onFailed(INVALID_PAYMENT_RESULT)로 전달
+### 결제 성공 URL 의 orderId 가 요청 값과 다르면 결과로 전달하지 않음
+### 결제 흐름에서 http 페이지로 이동하지 않음
+
 # 0.1.23 (2026.11.26)
 ## Changed
 ### WebView 메시지 핸들러 등록 방식 정리
