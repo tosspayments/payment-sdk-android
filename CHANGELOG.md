@@ -1,4 +1,4 @@
-# Unreleased
+# 0.1.24 (2026.12.02)
 ## Changed
 ### 결제 성공 URL 에 orderId 가 없으면 onFailed(INVALID_PAYMENT_RESULT)로 전달
 ### 결제 성공 URL 의 orderId 가 요청 값과 다르면 결과로 전달하지 않음
